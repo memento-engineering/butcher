@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1-dev.3
+
+- `MemorySampler` reports the summed resident memory of the process groups a
+  caller watches, from one `ps` listing per tick, on macOS and Linux.
+
 ## 0.1.1-dev.2
 
 - `liveDescendants` reports the live pids inside the kill boundaries a run
