@@ -20,7 +20,8 @@ Future<bool> isRunning(int pid) async {
 
 void main() {
   test('kills a started process and its children together', () async {
-    final interlock = WindowsInterlock();
+    final diagnostics = <String>[];
+    final interlock = WindowsInterlock(diagnostics: diagnostics.add);
 
     // Started through the interlock, so it is admitted before this test can
     // drain a stream of it and the child joins the job with it.
@@ -46,7 +47,47 @@ void main() {
       isFalse,
       reason: 'the job kills what its members started, not just its members',
     );
+    expect(diagnostics, isEmpty);
     interlock.dispose();
+  });
+
+  test('kills a process outside its job alone and says so', () async {
+    final starter = WindowsInterlock();
+    addTearDown(starter.dispose);
+    final diagnostics = <String>[];
+    final other = WindowsInterlock(diagnostics: diagnostics.add);
+    addTearDown(other.dispose);
+    final process = await starter.start('powershell', [
+      '-NoProfile',
+      '-Command',
+      'Start-Sleep -Seconds 120',
+    ]);
+    addTearDown(process.kill);
+
+    await other.terminate(process).timeout(const Duration(seconds: 30));
+
+    expect(await process.exitCode, isNot(0));
+    expect(diagnostics, hasLength(1));
+    expect(diagnostics.single, contains('killed alone'));
+    expect(diagnostics.single, contains('descendants may survive'));
+  });
+
+  test('says nothing about an exited process outside its job', () async {
+    final starter = WindowsInterlock();
+    addTearDown(starter.dispose);
+    final diagnostics = <String>[];
+    final other = WindowsInterlock(diagnostics: diagnostics.add);
+    addTearDown(other.dispose);
+    final process = await starter.start('powershell', [
+      '-NoProfile',
+      '-Command',
+      'exit 0',
+    ]);
+    await process.exitCode;
+
+    await other.terminate(process).timeout(const Duration(seconds: 30));
+
+    expect(diagnostics, isEmpty);
   });
 
   test('reports failure to admit a process that is gone', () async {
