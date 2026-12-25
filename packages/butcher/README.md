@@ -58,12 +58,27 @@ BUTCHER_TEMP  Exact root for sandboxes and logs.
   survived, and a timeout rate is printed whenever any occur.
 - With no scoreable mutants there is no MSI: scores print as `none` and
   `--threshold` fails.
-- A mutant that allocates without bound can exhaust the host before its
-  deadline. `--max-heap-mb` caps every test process, the baseline included,
-  so such a mutant fails in its own VM as `memoryError` and scores as neither
-  killed nor survived. Peak memory is roughly `--jobs` times the cap.
+- A mutant that allocates without bound could exhaust the host before its
+  deadline, so on macOS and Linux each suite's whole process tree has a
+  [memory cap](#memory-cap). A mutant stopped there is a `memoryError` and
+  counts as neither killed nor survived, unless a test had already failed.
 - Writes a Stryker JSON report (`mutation-report.json`); view it with the
   [Stryker report viewer](https://microsoft.github.io/mutation-testing-elements/).
+
+## Memory cap
+
+- The limit is 1.5 times the baseline's peak memory, and at least 1 GB above
+  that peak.
+- `--max-memory-mb <n>` sets the limit instead, for the baseline too;
+  `--max-memory-mb off` turns the cap off.
+- Coverage collection has no cap, and neither does Windows, where a number for
+  `--max-memory-mb` exits 64.
+- The summary's `Memory cap:` line gives the cap and how many mutants hit it,
+  or why there was none.
+- Total memory is roughly `--jobs` times the cap. A mutant that allocates fast
+  can overshoot it briefly.
+- `--max-heap-mb` caps only the heap of the Dart VM running the tests. It is
+  off by default and can be combined with the cap.
 
 ## Coverage routing
 
@@ -102,6 +117,7 @@ MSI but leaves the covered-code MSI intact. Coverage comes from, in order:
 | `-o, --output` | Report path, relative to the project root | `mutation-report.json` |
 | `-j, --jobs` | Parallel workers, each with its own sandbox copy | Half the CPU cores |
 | `--max-heap-mb` | Heap cap per test process, in megabytes | Uncapped |
+| `--max-memory-mb` | Memory cap per suite's process tree, in megabytes, or `off` | 1.5 times the baseline's peak, at least 1 GB above it; none on Windows |
 | `--sandbox-scope` | `workspace` copies the whole pub workspace, `package` only the reachable members | `workspace` |
 | `-v, --verbose` | Also stream structured log events to the console | Off |
 
@@ -147,13 +163,13 @@ tests:
 | 0 | The run finished and every gate passed |
 | 1 | A gate failed (`--threshold` or `--max-timeouts`) |
 | 64 | Usage error, including a `--files` path outside `lib/` or a `--diff-base` git cannot resolve |
-| 70 | The run aborted: held lock, red baseline, failed `pub get` or coverage collection, no `flutter` for a Flutter package |
+| 70 | The run aborted: held lock, red baseline, baseline over `--max-memory-mb`, failed `pub get` or coverage collection, no `flutter` for a Flutter package |
 
 ## Baseline and sandbox
 
 - A red test suite aborts the run; a green suite is a precondition. That green
-  run is the baseline, and its duration sets the deadline every mutant's suite
-  is given.
+  run is the baseline: its duration sets the deadline every mutant's suite is
+  given, and its peak memory sets the [memory cap](#memory-cap).
 - The project must resolve `package:test` 1.24.6 or newer; older versions abort
   the run.
 - Project dependencies are resolved first: butcher runs `dart pub get`
@@ -184,7 +200,7 @@ A package with any dependency on the Flutter SDK (`flutter`, or
 | Finding `flutter` | The command beside the `dart` butcher runs on, else `FLUTTER_ROOT`; never `PATH` |
 | Dependencies | `flutter pub get` |
 | Coverage | One merged `lcov.info`: uncovered mutants are skipped, covered ones run the whole suite |
-| `--max-heap-mb` | Not supported, exits 64: the `flutter test` tool outweighs `flutter_tester`. Bound the whole run with an OS limit instead, such as a cgroup `MemoryMax` on Linux |
+| `--max-heap-mb` | Not supported, exits 64: the `flutter test` tool outweighs `flutter_tester`. Use `--max-memory-mb`, which covers both; on Windows, bound the whole run with an OS limit |
 
 - Run butcher with Flutter's own `dart` (`dart pub global activate butcher`
   with Flutter's `dart` on the `PATH`), or set `FLUTTER_ROOT`. Without

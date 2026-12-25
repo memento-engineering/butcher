@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Each suite's whole process tree now has a memory cap by default on macOS and
+  Linux: 1.5 times the baseline's peak, and at least 1 GB above it. A mutant
+  stopped there is a `memoryError`, unless a test had already failed.
+  `--max-memory-mb <n>` sets the limit and `off` disables it. The summary
+  prints the cap and how many mutants hit it.
+- `--max-heap-mb` is still refused for a Flutter package, and the message now
+  points to `--max-memory-mb`.
+- Breaking for custom `TestRunner`s: `run` takes two more named parameters,
+  `memoryLimitKb` and `sampleMemory`. `RunResult` requires a `memoryCap`.
+
 ## 0.3.0
 
 - `--test <path>`, or `tests` in `butcher.yaml`, runs the named test files
