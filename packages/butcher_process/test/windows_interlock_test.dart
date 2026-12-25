@@ -158,6 +158,36 @@ void main() {
     expect(await isRunning(process.pid), isTrue);
   });
 
+  test('dispose closes the job of every process it still holds', () async {
+    final closed = <int>[];
+    final interlock = WindowsInterlock(onJobClosed: closed.add);
+    await startSleeper(interlock);
+    await startSleeper(interlock);
+
+    interlock.dispose();
+
+    expect(closed, hasLength(2));
+    expect(closed.toSet(), hasLength(2), reason: 'two jobs, not one twice');
+  });
+
+  test('terminate after dispose kills the process alone and says so', () async {
+    final closed = <int>[];
+    final diagnostics = <String>[];
+    final interlock = WindowsInterlock(
+      diagnostics: diagnostics.add,
+      onJobClosed: closed.add,
+    );
+    final process = await startSleeper(interlock);
+    interlock.dispose();
+
+    await interlock.terminate(process).timeout(const Duration(seconds: 30));
+
+    expect(await isRunning(process.pid), isFalse);
+    expect(diagnostics, hasLength(1));
+    expect(diagnostics.single, contains('killed alone'));
+    expect(closed, hasLength(1), reason: 'dispose closed it already');
+  });
+
   test('overlapping releases close a job once', () async {
     final closed = <int>[];
     final interlock = WindowsInterlock(onJobClosed: closed.add);
