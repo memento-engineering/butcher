@@ -39,6 +39,7 @@ Usage: butcher [options] [project root]
     --max-timeouts             Exit 1 when more mutants than this time out. Timeouts are inconclusive and score as neither killed nor survived.
 -j, --jobs                     Parallel workers, each with its own sandbox copy. Defaults to half the CPU cores.
     --max-heap-mb              Cap the heap of every test process at this many megabytes. A mutant that exhausts it is a memoryError, scored as neither killed nor survived.
+    --max-memory-mb            Stop a suite whose whole process tree passes this many megabytes, or off for no cap. Defaults to 1.5 times the baseline's peak, and at least 1 GB above it; Windows has no cap. The mutant is a memoryError, scored as neither killed nor survived.
     --sandbox-scope            What a pub workspace member's sandbox copies: the whole workspace, or only the members the package can reach.
                                [workspace (default), package]
     --[no-]collect-coverage    Collect coverage with an extra instrumented suite run when no report is given or found. Disabling treats all code as covered.

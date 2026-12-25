@@ -228,6 +228,55 @@ void main() {
     },
   );
 
+  test('stops a runaway mutant at the derived memory limit', () async {
+    final dir = await createFixturePackage(
+      calc: _onceCalc,
+      testSource: _onceTest,
+    );
+    final out = StringBuffer();
+
+    final exit = await butcherMain(
+      ['--jobs', '1', '--no-collect-coverage', dir.path],
+      out: out,
+      paths: paths,
+    );
+
+    expect(exit, 0, reason: out.toString());
+    expect(out.toString(), contains('memoryError: '));
+    expect(
+      out.toString(),
+      matches(RegExp(r'Memory cap: \d+ MB \(mutants that hit it: [1-9]')),
+    );
+  }, testOn: 'posix');
+
+  test('keeps the heap cap when a memory limit is given too', () async {
+    final dir = await createFixturePackage(
+      calc: _onceCalc,
+      testSource: _onceTest,
+    );
+    final out = StringBuffer();
+
+    final exit = await butcherMain(
+      [
+        '--max-heap-mb',
+        '256',
+        '--max-memory-mb',
+        '8192',
+        '--no-collect-coverage',
+        dir.path,
+      ],
+      out: out,
+      paths: paths,
+    );
+
+    expect(exit, 0, reason: out.toString());
+    expect(out.toString(), contains('memoryError: '));
+    expect(
+      out.toString(),
+      contains('Memory cap: 8192 MB (mutants that hit it: 0)'),
+    );
+  }, testOn: 'posix');
+
   test('fails the threshold closed when no mutant is scoreable', () async {
     final dir = await createFixturePackage(calc: 'int add(int a, int b) => 5;');
     final captured = _CapturedStderr();
