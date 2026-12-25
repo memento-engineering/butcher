@@ -18,6 +18,17 @@ Future<bool> isRunning(int pid) async {
   return '${listed.stdout}'.trim() == '$pid';
 }
 
+/// Starts a process through [interlock] that runs until it is killed.
+Future<Process> startSleeper(WindowsInterlock interlock) async {
+  final process = await interlock.start('powershell', [
+    '-NoProfile',
+    '-Command',
+    'Start-Sleep -Seconds 120',
+  ]);
+  addTearDown(process.kill);
+  return process;
+}
+
 void main() {
   test('kills a started process and its children together', () async {
     final diagnostics = <String>[];
@@ -100,7 +111,103 @@ void main() {
     short.kill();
     await short.exitCode;
 
-    expect(interlock.admit(short.pid), isFalse);
+    final job = interlock.createJob();
+    expect(job, isNot(0), reason: 'the failure must come from the process');
+    expect(interlock.admit(short.pid, job), isFalse);
     interlock.dispose();
+  });
+
+  test('terminate leaves another process of the interlock running', () async {
+    final diagnostics = <String>[];
+    final interlock = WindowsInterlock(diagnostics: diagnostics.add);
+    addTearDown(interlock.dispose);
+    final first = await startSleeper(interlock);
+    final second = await startSleeper(interlock);
+
+    await interlock.terminate(first);
+
+    expect(await isRunning(first.pid), isFalse);
+    expect(await isRunning(second.pid), isTrue);
+    await interlock.terminate(second);
+    expect(diagnostics, isEmpty, reason: 'each died with its own job');
+  });
+
+  test('closes the job of a terminated process once', () async {
+    final closed = <int>[];
+    final interlock = WindowsInterlock(onJobClosed: closed.add);
+    final process = await startSleeper(interlock);
+    expect(closed, isEmpty);
+
+    await interlock.terminate(process);
+    expect(closed, hasLength(1));
+
+    interlock.dispose();
+    interlock.dispose();
+    expect(closed, hasLength(1));
+  });
+
+  test('dispose closes a job once and leaves its process running', () async {
+    final closed = <int>[];
+    final interlock = WindowsInterlock(onJobClosed: closed.add);
+    final process = await startSleeper(interlock);
+
+    interlock.dispose();
+    interlock.dispose();
+
+    expect(closed, hasLength(1));
+    expect(await isRunning(process.pid), isTrue);
+  });
+
+  test('overlapping releases close a job once', () async {
+    final closed = <int>[];
+    final interlock = WindowsInterlock(onJobClosed: closed.add);
+    final first = await startSleeper(interlock);
+    final second = await startSleeper(interlock);
+
+    await Future.wait([interlock.terminate(first), interlock.terminate(first)]);
+    expect(closed, hasLength(1), reason: 'two terminates, one close');
+
+    final terminated = interlock.terminate(second);
+    interlock.dispose();
+    await terminated;
+    expect(closed, hasLength(2), reason: 'one close for each process');
+  });
+
+  test('closes the job once when the spawn throws', () async {
+    final closed = <int>[];
+    final interlock = WindowsInterlock(onJobClosed: closed.add);
+
+    await expectLater(
+      interlock.start('butcher-no-such-program', const []),
+      throwsA(isA<ProcessException>()),
+    );
+    expect(closed, hasLength(1));
+
+    interlock.dispose();
+    expect(closed, hasLength(1));
+  });
+
+  test('terminate reaches what an exited process left running', () async {
+    final interlock = WindowsInterlock();
+    addTearDown(interlock.dispose);
+    final parent = await interlock.start('powershell', [
+      '-NoProfile',
+      '-Command',
+      'Start-Sleep -Seconds 1; '
+          'Start-Process powershell -ArgumentList '
+          "'-NoProfile','-Command','Start-Sleep -Seconds 120' -PassThru "
+          '| Select-Object -ExpandProperty Id',
+    ]);
+    final child = int.parse(
+      (await parent.stdout.transform(const SystemEncoding().decoder).first)
+          .trim(),
+    );
+    addTearDown(() => Process.killPid(child));
+    await parent.exitCode;
+    expect(await isRunning(child), isTrue);
+
+    await interlock.terminate(parent);
+
+    expect(await isRunning(child), isFalse);
   });
 }

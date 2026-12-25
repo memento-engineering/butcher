@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Windows, `ProcessInterlock.terminate` ends only the process it is given and
+  what that process started. Other processes of the same interlock keep running.
 - On Windows, a process that could not join its job object no longer hangs the
   kill: it is killed alone, and a diagnostic says its descendants may survive.
 
