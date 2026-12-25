@@ -93,7 +93,7 @@ final class StrykerJsonSink implements ReportSink {
       switch (result.outcome) {
         Outcome.runError => _runErrorReason(result),
         Outcome.memoryError =>
-          'The test process ran out of memory under the --max-heap-mb cap.',
+          'The test process ran out of memory under a memory cap.',
         Outcome.unviable =>
           'The mutant does not compile; its test suite failed to load.',
         Outcome.killed ||

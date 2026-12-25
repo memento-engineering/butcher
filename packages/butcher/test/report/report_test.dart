@@ -193,6 +193,15 @@ void main() {
     );
   });
 
+  test('names no single option for a memory error', () {
+    final reason = StrykerJsonSink.statusReasonFor(
+      result(Outcome.memoryError, offset: 37),
+    );
+
+    expect(reason, contains('memory'));
+    expect(reason, isNot(contains('--')));
+  });
+
   test(
     'StrykerJsonSink writes the version and thresholds it declares',
     () async {

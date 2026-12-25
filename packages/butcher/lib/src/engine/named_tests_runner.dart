@@ -19,10 +19,14 @@ final class NamedTestsRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) => inner.run(
     suites: suites.isEmpty ? tests : suites,
     timeout: timeout,
     failFast: failFast,
     coverageDir: coverageDir,
+    memoryLimitKb: memoryLimitKb,
+    sampleMemory: sampleMemory,
   );
 }

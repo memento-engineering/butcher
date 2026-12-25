@@ -133,3 +133,18 @@ environment:
 
   return (root: root, member: member, sibling: sibling);
 }
+
+/// Creates an unresolved package without tests, for engines whose runner is
+/// a fake.
+Future<String> miniProject({
+  String calc = 'int add(int a, int b) => a + b;\n',
+}) async {
+  final dir = await Directory.systemTemp.createTemp('butcher_engine_');
+  addTearDown(() => dir.delete(recursive: true));
+  const pubspec = 'name: fixture\nenvironment:\n  sdk: ^3.0.0\n';
+  File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync(pubspec);
+  File(p.join(dir.path, 'lib', 'calc.dart'))
+    ..parent.createSync(recursive: true)
+    ..writeAsStringSync(calc);
+  return dir.path;
+}

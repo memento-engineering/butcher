@@ -11,6 +11,11 @@ final class OutcomeClassifier {
   /// stream; the caller parses it, since it also logs its errors.
   Outcome classify(TestRun run, TestEvents events) {
     if (run.timedOut) return Outcome.timeout;
+    if (run.memoryLimitHit) {
+      return events.testFailures.isNotEmpty
+          ? Outcome.killed
+          : Outcome.memoryError;
+    }
     if (run.exitCode == 0) return Outcome.survived;
     if (events.testFailures.isNotEmpty) return Outcome.killed;
     // An exhausted heap is no evidence about the mutant's behaviour, so it
