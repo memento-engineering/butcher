@@ -18,7 +18,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - derived-memory-cap
   bead: null
 ---
 # Value-equality boundary
@@ -44,12 +45,14 @@ register:
 | `Mutation` | file path, offset, length, original, replacement, mutator id, description |
 | `TestSuite` | path, duration |
 | `Mutant` | id and the composed `Mutation` |
-| `TestRun` | exit code, timed-out flag, output, error output, duration |
+| `TestRun` | exit code, timed-out flag, memory-limit flag, output, error output, duration |
 | `MutantResult` | the composed `Mutant`, outcome, the optional `TestRun`, error |
 
 - `TestRun` equality is over the observable outcome only. Its optional parsed
   events are excluded from both the operator and the hash code, because they
   are a derived view of the output string the run already carries.
+- The sampled memory peak is excluded too: it depends on when a sample fell
+  and on whether anyone asked for one, not on what the suite did.
 - Three mechanism classes deliberately get nothing and stay identity-compared:
 
 | Class | Why not |
