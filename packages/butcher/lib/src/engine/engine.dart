@@ -21,6 +21,8 @@ import 'dart_test_runner.dart';
 import 'flutter_test_runner.dart';
 import 'named_tests_runner.dart';
 import 'full_coverage_provider.dart';
+import 'memory_cap.dart';
+import 'memory_cap_absence.dart';
 import 'mutant_generator.dart';
 import 'outcome_classifier.dart';
 import 'pub_get.dart';
@@ -57,8 +59,10 @@ final class Engine {
     this.flutter,
     this.tests = const [],
     int? maxHeapMb,
+    MemoryCap? memoryCap,
     int? jobs,
   }) : registry = registry ?? MutatorRegistry.defaults(),
+       memoryCap = memoryCap ?? MemoryCap.parse(null),
        runnerFactory = _named(
          runnerFactory ?? _defaultRunnerFactory(flutter, maxHeapMb),
          tests,
@@ -120,6 +124,10 @@ final class Engine {
 
   /// Number of parallel workers, each owning a sandbox (ADR 0017).
   final int jobs;
+
+  /// The memory cap asked for: by default derived from the baseline, and none
+  /// on Windows.
+  final MemoryCap memoryCap;
 
   /// Receives engine wide events; `null` disables engine logging.
   final ButcherLogger? logger;
@@ -238,10 +246,18 @@ final class Engine {
     final template = await baseline.clone();
     prepareWatch.stop();
 
-    final background = await runnerFactory(
-      baseline.projectRoot,
-      suiteConcurrency,
-    ).run();
+    final background =
+        await runnerFactory(baseline.projectRoot, suiteConcurrency).run(
+          memoryLimitKb: memoryCap.limitKb,
+          sampleMemory: memoryCap.wantsReading,
+        );
+    if (background.memoryLimitHit) {
+      throw RunAborted(
+        'the baseline passed the memory limit of '
+        '${memoryCap.limitKb! ~/ 1024} MB; raise --max-memory-mb, or pass '
+        '--max-memory-mb off to run without a cap.',
+      );
+    }
     if (background.exitCode != 0) {
       final summary = (background.events ?? TestEvents.parse(background.output))
           .summarize();
@@ -268,6 +284,12 @@ final class Engine {
         'DeadlineMs': deadline.inMilliseconds,
       },
     );
+    final resolvedCap = memoryCap.resolve(background.peakMemoryKb);
+    if (resolvedCap.absence == MemoryCapAbsence.noReading) {
+      logger?.info('no memory cap in force: {Reason}', {
+        'Reason': resolvedCap.absence!.reason,
+      });
+    }
 
     final routing = await _resolveCoverage(baseline);
     final (mutants, sources, unviable) = await _generate(routing);
@@ -327,6 +349,7 @@ final class Engine {
           runners[slot],
           runLogs[slot],
           deadline,
+          resolvedCap.limitKb,
           unviable,
           routing,
         );
@@ -345,6 +368,7 @@ final class Engine {
           'Replacement': result.mutant.mutation.replacement,
           'ExitCode': result.testRun?.exitCode,
           'TimedOut': result.testRun?.timedOut,
+          'MemoryLimitHit': result.testRun?.memoryLimitHit,
           'DurationMs': result.testRun?.duration.inMilliseconds,
         });
         onProgress?.call(done, mutants.length, result);
@@ -359,6 +383,7 @@ final class Engine {
       sources: sources,
       baseline: background.duration,
       deadline: deadline,
+      memoryCap: resolvedCap,
     );
   }
 
@@ -423,6 +448,7 @@ final class Engine {
     TestRunner runner,
     ButcherLogger runLog,
     Duration deadline,
+    int? memoryLimitKb,
     Set<String> unviable,
     CoverageProvider coverage,
   ) async {
@@ -453,6 +479,7 @@ final class Engine {
         timeout: _deadlineFor(suites, deadline),
         // One failing test already kills the mutant; the rest is wasted work.
         failFast: true,
+        memoryLimitKb: memoryLimitKb,
       );
       // The whole stream is parsed once here and dropped afterwards; only an
       // excerpt outlives this classification (ADR 0016).
@@ -486,6 +513,8 @@ final class Engine {
   static TestRun _excerpt(TestRun run) => TestRun(
     exitCode: run.exitCode,
     timedOut: run.timedOut,
+    memoryLimitHit: run.memoryLimitHit,
+    peakMemoryKb: run.peakMemoryKb,
     output: _cap(run.output),
     errorOutput: _cap(run.errorOutput),
     duration: run.duration,
@@ -530,6 +559,7 @@ final class Engine {
       if (run != null) ...{
         'ExitCode': run.exitCode,
         'TimedOut': run.timedOut,
+        'MemoryLimitHit': run.memoryLimitHit,
         'DurationMs': run.duration.inMilliseconds,
         'Output': run.output,
         'ErrorOutput': run.errorOutput,
