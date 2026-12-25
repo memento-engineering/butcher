@@ -10,14 +10,24 @@ import 'process_interlock.dart';
 /// its membership to every process it starts, and `TerminateJobObject` kills
 /// them together.
 final class WindowsInterlock implements ProcessInterlock {
-  /// Creates the job every process started here is admitted to.
-  WindowsInterlock() : _job = _createJobObject?.call(nullptr, nullptr) ?? 0;
+  /// Creates the job every process started here is admitted to, reporting a
+  /// process that had to be killed outside it through [diagnostics].
+  WindowsInterlock({void Function(String message)? diagnostics})
+    : _job = _createJobObject?.call(nullptr, nullptr) ?? 0,
+      _diagnostics = diagnostics ?? _writeToStderr;
 
   /// Handle of the job every admitted process belongs to, or `0` when the
   /// platform has no job objects and on the rare failure to create one.
   final int _job;
 
+  final void Function(String message) _diagnostics;
+
+  /// The started processes that joined the job, which alone die with it.
+  final Set<Process> _admitted = {};
+
   bool _disposed = false;
+
+  static void _writeToStderr(String message) => stderr.writeln(message);
 
   /// Rights needed to put a process into a job and to kill it there.
   static const _processSetQuota = 0x0100;
@@ -68,7 +78,7 @@ final class WindowsInterlock implements ProcessInterlock {
     // Admitted before the caller can drain a stream, and so before the
     // process can start anything of its own: what it spawns afterwards joins
     // the job and dies with it.
-    admit(process.pid);
+    if (admit(process.pid)) _admitted.add(process);
     return process;
   }
 
@@ -84,12 +94,17 @@ final class WindowsInterlock implements ProcessInterlock {
     return assigned != 0;
   }
 
+  /// Kills the job [process] was admitted to, or [process] alone when it was
+  /// not admitted, then awaits its exit code.
   @override
   Future<void> terminate(Process process) async {
-    if (_job == 0) {
-      process.kill(ProcessSignal.sigkill);
-    } else {
+    if (_admitted.contains(process)) {
       _terminateJobObject!(_job, 1);
+    } else if (process.kill(ProcessSignal.sigkill)) {
+      _diagnostics(
+        'butcher_process: process ${process.pid} was not in the job object; '
+        'it was killed alone and its descendants may survive.',
+      );
     }
     await process.exitCode;
   }

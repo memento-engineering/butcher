@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- On Windows, a process that could not join its job object no longer hangs the
+  kill: it is killed alone, and a diagnostic says its descendants may survive.
+
 ## 0.1.1-dev.2
 
 - `liveDescendants` reports the live pids inside the kill boundaries a run
