@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:butcher/butcher.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../helpers/fixtures.dart';
@@ -17,7 +18,7 @@ void main() {
 
   Future<RunResult> run(
     MemoryRunner runner,
-    MemoryCap cap, {
+    MemoryCap? cap, {
     CoverageProvider? coverage = const FullCoverageProvider(),
   }) async => Engine(
     projectRoot: await miniProject(),
@@ -32,10 +33,27 @@ void main() {
     ),
   ).run();
 
-  List<Map<String, dynamic>> absenceEvents() => [
-    for (final line in File(paths.toolLog).readAsLinesSync())
+  List<Map<String, dynamic>> events(String log) => [
+    for (final line in File(log).readAsLinesSync())
       jsonDecode(line) as Map<String, dynamic>,
-  ].where((e) => e['@mt'] == 'no memory cap in force: {Reason}').toList();
+  ];
+
+  List<Map<String, dynamic>> absenceEvents() => events(
+    paths.toolLog,
+  ).where((e) => e['@mt'] == 'no memory cap in force: {Reason}').toList();
+
+  test('an engine given no cap derives one, except on Windows', () async {
+    final runner = MemoryRunner(baselinePeakKb: _peakKb);
+
+    await run(runner, null);
+
+    expect(runner.calls.first.sampleMemory, !Platform.isWindows);
+    expect(runner.mutantCalls, hasLength(2));
+    expect(
+      runner.mutantCalls.map((call) => call.limitKb),
+      everyElement(Platform.isWindows ? isNull : 3072 * 1024),
+    );
+  });
 
   test('a derived cap reaches the mutant runs only', () async {
     final runner = MemoryRunner(baselinePeakKb: _peakKb);
@@ -110,17 +128,31 @@ void main() {
     });
   }
 
-  test('a baseline over a fixed cap aborts and names the option', () async {
-    await expectLater(
-      run(MemoryRunner(baselineHits: true), const MemoryCap.fixed(512)),
-      throwsA(
-        isA<RunAborted>().having(
-          (abort) => abort.message,
-          'message',
-          allOf(contains('512 MB'), contains('--max-memory-mb')),
+  for (final (name, runner) in [
+    ('stopped at', MemoryRunner(baselineHits: true)),
+    ('ending by itself over', MemoryRunner(baselinePeakKb: 512 * 1024 + 1)),
+  ]) {
+    test('a baseline $name a fixed cap aborts and names the option', () async {
+      await expectLater(
+        run(runner, const MemoryCap.fixed(512)),
+        throwsA(
+          isA<RunAborted>().having(
+            (abort) => abort.message,
+            'message',
+            allOf(contains('512 MB'), contains('--max-memory-mb')),
+          ),
         ),
-      ),
+      );
+    });
+  }
+
+  test('a baseline that peaks at a fixed cap goes on', () async {
+    final result = await run(
+      MemoryRunner(baselinePeakKb: 512 * 1024),
+      const MemoryCap.fixed(512),
     );
+
+    expect(result.memoryCap.limitKb, 512 * 1024);
   });
 
   test('a mutant result keeps that its run was stopped', () async {
@@ -131,5 +163,28 @@ void main() {
 
     final hit = result.results.where((r) => r.testRun!.memoryLimitHit).single;
     expect(hit.outcome, Outcome.memoryError);
+  });
+
+  test('both events of a mutant say whether its run was stopped', () async {
+    final result = await run(
+      MemoryRunner(baselinePeakKb: _peakKb, mutantHits: 1),
+      const MemoryCap.derived(),
+    );
+
+    final expected = {
+      for (final r in result.results) r.mutant.id: r.testRun!.memoryLimitHit,
+    };
+    expect(expected.values, unorderedEquals([true, false]));
+    Map<Object?, Object?> logged(Iterable<String> logs, String template) => {
+      for (final event in logs.expand(events))
+        if ('${event['@mt']}'.startsWith(template))
+          event['MutantId']: event['MemoryLimitHit'],
+    };
+    expect(logged([paths.toolLog], 'classified '), expected);
+    final runLogs = [
+      for (final log in Directory(paths.runLogs).listSync())
+        if (p.extension(log.path) == '.log') log.path,
+    ];
+    expect(logged(runLogs, 'mutant run '), expected);
   });
 }

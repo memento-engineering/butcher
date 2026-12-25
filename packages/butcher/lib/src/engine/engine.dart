@@ -251,10 +251,15 @@ final class Engine {
           memoryLimitKb: memoryCap.limitKb,
           sampleMemory: memoryCap.wantsReading,
         );
-    if (background.memoryLimitHit) {
+    // A baseline that ended by itself while the kill was on its way is over
+    // the limit too, and would leave the mutants a cap below their need.
+    final fixedLimitKb = memoryCap.limitKb;
+    if (fixedLimitKb != null &&
+        (background.memoryLimitHit ||
+            (background.peakMemoryKb ?? 0) > fixedLimitKb)) {
       throw RunAborted(
         'the baseline passed the memory limit of '
-        '${memoryCap.limitKb! ~/ 1024} MB; raise --max-memory-mb, or pass '
+        '${fixedLimitKb ~/ 1024} MB; raise --max-memory-mb, or pass '
         '--max-memory-mb off to run without a cap.',
       );
     }
