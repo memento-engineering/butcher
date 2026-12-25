@@ -85,6 +85,16 @@ void main() {
       });
     }
 
+    test('gives no reading when one row of the listing is bad', () async {
+      final root = await Directory.systemTemp.createTemp('butcher_census_');
+      addTearDown(() => root.delete(recursive: true));
+      final listing = File('${root.path}/ps')
+        ..writeAsStringSync('#!/bin/sh\necho "7 100"\necho "7 -"\n');
+      await Process.run('chmod', ['+x', listing.path]);
+
+      expect(await groupMemory({7}, executable: listing.path), isNull);
+    });
+
     test('leaves out a leader that no process has', () async {
       final reading = await groupMemory({1 << 30});
 
