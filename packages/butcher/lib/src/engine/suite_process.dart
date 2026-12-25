@@ -20,7 +20,8 @@ const suiteStderrLimit = 256 * 1024;
 /// [root], killed with everything it spawned after [timeout] if set, or once
 /// that whole tree holds more than [memoryLimitKb] resident kilobytes.
 ///
-/// The peak is recorded when [sampleMemory] or a limit asks for it.
+/// The peak is recorded when [sampleMemory] or a limit asks for it, from the
+/// readings of [sampler], by default the one every suite shares.
 Future<TestRun> runSuite(
   String executable,
   List<String> arguments, {
@@ -28,6 +29,7 @@ Future<TestRun> runSuite(
   Duration? timeout,
   int? memoryLimitKb,
   bool sampleMemory = false,
+  MemorySampler? sampler,
 }) async {
   final watch = Stopwatch()..start();
   // The suite is a kill boundary from the moment it exists, so what it
@@ -51,10 +53,11 @@ Future<TestRun> runSuite(
   ]);
 
   final sampled = sampleMemory || memoryLimitKb != null;
+  final memory = sampler ?? MemorySampler.shared;
   int? peakKb;
   var overLimit = false;
   if (sampled) {
-    MemorySampler.shared.watch(process.pid, (kilobytes) {
+    memory.watch(process.pid, (kilobytes) {
       peakKb = max(peakKb ?? 0, kilobytes);
       if (overLimit || memoryLimitKb == null || kilobytes <= memoryLimitKb) {
         return;
@@ -67,7 +70,7 @@ Future<TestRun> runSuite(
   try {
     code = await process.wait(deadline: timeout);
   } finally {
-    if (sampled) MemorySampler.shared.unwatch(process.pid);
+    if (sampled) memory.unwatch(process.pid);
   }
   await drained.timeout(const Duration(seconds: 5), onTimeout: () => []);
   events.close();
