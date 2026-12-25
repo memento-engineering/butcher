@@ -30,6 +30,8 @@ final class DartTestRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) => runSuite(
     Platform.resolvedExecutable,
     [
@@ -46,5 +48,7 @@ final class DartTestRunner implements TestRunner {
     ],
     root: root,
     timeout: timeout,
+    memoryLimitKb: memoryLimitKb,
+    sampleMemory: sampleMemory,
   );
 }

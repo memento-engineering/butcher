@@ -55,6 +55,8 @@ final class FakeRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) async {
     timeouts.add(timeout);
     failFasts.add(failFast);
@@ -85,6 +87,8 @@ final class CrashingRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) async {
     if (_calls++ == 0) {
       return TestRun(
@@ -117,6 +121,8 @@ final class SuiteWritingRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) async {
     final baseline = runs.isEmpty;
     runs.add(root);
@@ -144,6 +150,8 @@ final class ObservingRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) async {
     final baseline = _calls++ == 0;
     if (!baseline) observe();
