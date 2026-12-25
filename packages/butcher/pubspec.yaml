@@ -14,7 +14,7 @@ executables:
 dependencies:
   analyzer: ^14.1.0
   args: ^2.7.0
-  butcher_process: ^0.1.0
+  butcher_process: ^0.1.1-dev.3
   butcher_report: ^0.1.0
   glob: ^2.2.0
   path: ^1.9.1

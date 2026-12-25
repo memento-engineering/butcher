@@ -33,11 +33,13 @@ const _outOfMemory = '''
 TestRun run({
   int exitCode = 0,
   bool timedOut = false,
+  bool memoryLimitHit = false,
   String output = '',
   String errorOutput = '',
 }) => TestRun(
   exitCode: exitCode,
   timedOut: timedOut,
+  memoryLimitHit: memoryLimitHit,
   output: output,
   errorOutput: errorOutput,
   duration: const Duration(seconds: 1),
@@ -142,6 +144,30 @@ void main() {
         ),
       ),
       Outcome.memoryError,
+    );
+  });
+
+  test('a run stopped at the memory limit is a memory error', () {
+    for (final output in ['', _loadFailure, _outOfMemory]) {
+      expect(
+        classify(run(exitCode: -9, memoryLimitHit: true, output: output)),
+        Outcome.memoryError,
+        reason: output,
+      );
+    }
+  });
+
+  test('a run stopped at the memory limit after a failed test is a kill', () {
+    expect(
+      classify(run(exitCode: -9, memoryLimitHit: true, output: _failedTest)),
+      Outcome.killed,
+    );
+  });
+
+  test('a timed-out run also stopped at the memory limit is a timeout', () {
+    expect(
+      classify(run(exitCode: -1, timedOut: true, memoryLimitHit: true)),
+      Outcome.timeout,
     );
   });
 

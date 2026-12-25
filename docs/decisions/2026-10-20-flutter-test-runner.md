@@ -17,6 +17,7 @@ register:
   obsoleted-by: null
   updated-by:
     - test-entries
+    - derived-memory-cap
   bead: "butcher-5co"
 ---
 # Flutter test runner

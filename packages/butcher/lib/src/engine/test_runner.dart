@@ -12,10 +12,16 @@ abstract interface class TestRunner {
   ///
   /// [coverageDir] instruments the run and collects its line coverage there
   /// (ADR 0020).
+  ///
+  /// [memoryLimitKb] stops the run once its whole process tree holds more
+  /// resident kilobytes than that; [sampleMemory] asks for the peak without
+  /// a limit, which a limit implies.
   Future<TestRun> run({
     List<String> suites = const [],
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   });
 }

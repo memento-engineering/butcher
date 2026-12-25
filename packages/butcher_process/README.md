@@ -17,6 +17,7 @@ owns.
 | `SupervisedProcess` | One process tree with one owner: streams, a deadline, an idempotent kill. |
 | `terminateAllSupervisedProcesses` | Reaps every live tree, so a signal handler needs no handle on a worker pool. |
 | `liveDescendants` | The live pids inside the kill boundaries this run started: read-only accounting, and the only honest answer to "did the run leak". |
+| `MemorySampler` | The summed resident memory of every watched tree, from one listing per tick. |
 | `hostProcessCount` | A diagnostic count of live processes on the host, never a kill path and never a gate. |
 
 ```dart
@@ -30,6 +31,8 @@ if (code == null) print('the tree was killed on its deadline');
 - A descendant that creates a session of its own leaves the group and survives
   the kill. Such a process is reparented to pid 1, so it is unreachable from a
   process listing too, and `liveDescendants` does not claim to see it.
+- `MemorySampler` gives no reading on Windows or on a host without `ps`, and
+  does not count a descendant in a group of its own.
 - On POSIX the group is entered by an exec-in-place shim: `setsid` where it
   exists, otherwise `perl`. Without either, the kill reaches only the started
   process and says so once, loudly.

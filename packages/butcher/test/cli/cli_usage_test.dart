@@ -170,6 +170,59 @@ void main() {
     }
   });
 
+  test('rejects an invalid memory limit with exit code 64', () async {
+    for (final (value, onWindows) in [
+      ('0', false),
+      ('-1', false),
+      ('lots', false),
+      ('512', true),
+    ]) {
+      expect(
+        await butcherMain(
+          ['--max-memory-mb', value],
+          out: StringBuffer(),
+          paths: paths,
+          onWindows: onWindows,
+        ),
+        64,
+        reason: '$value, on Windows: $onWindows',
+      );
+    }
+  });
+
+  test(
+    'names the memory limit option when it refuses a heap cap for Flutter',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('butcher_flutter_');
+      addTearDown(() => dir.delete(recursive: true));
+      File(p.join(dir.path, 'package', 'pubspec.yaml'))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(
+          'name: fixture\n'
+          'environment:\n  sdk: ^3.0.0\n'
+          'dependencies:\n  flutter:\n    sdk: flutter\n',
+        );
+      final command = Platform.isWindows ? 'flutter.bat' : 'flutter';
+      File(p.join(dir.path, 'bin', command)).createSync(recursive: true);
+
+      // A process of its own, since only its environment can name the SDK.
+      final refused = await Process.run(
+        Platform.resolvedExecutable,
+        [
+          p.join('bin', 'butcher.dart'),
+          '--max-heap-mb',
+          '512',
+          p.join(dir.path, 'package'),
+        ],
+        environment: {'FLUTTER_ROOT': dir.path},
+      );
+
+      expect(refused.exitCode, 64, reason: '${refused.stderr}');
+      expect(refused.stderr, contains('--max-memory-mb'));
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
   test('prints usage with exit code 0 for --help', () async {
     final out = StringBuffer();
     expect(await butcherMain(['--help'], out: out, paths: paths), 0);

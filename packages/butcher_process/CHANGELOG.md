@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.1-dev.3
 
+- `MemorySampler` reports the summed resident memory of the process groups a
+  caller watches, from one `ps` listing per tick, on macOS and Linux.
 - On Windows, a process that could not join its job object no longer hangs the
   kill: it is killed alone, and a diagnostic says its descendants may survive.
 
