@@ -33,6 +33,8 @@ if (code == null) print('the tree was killed on its deadline');
 - On POSIX the group is entered by an exec-in-place shim: `setsid` where it
   exists, otherwise `perl`. Without either, the kill reaches only the started
   process and says so once, loudly.
+- On Windows a process that could not be put into its job object is
+  killed alone. The kill says so, and its descendants may survive.
 
 ## License
 
