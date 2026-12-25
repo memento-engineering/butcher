@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- On Windows, `ProcessInterlock.terminate` ends only the process it is given and
+  what that process started. Other processes of the same interlock keep running.
+
 ## 0.1.1-dev.3
 
 - `MemorySampler` reports the summed resident memory of the process groups a
