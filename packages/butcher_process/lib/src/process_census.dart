@@ -38,14 +38,16 @@ Future<int> hostProcessCount() async {
 /// answer holds only processes the run is responsible for, so nothing else on
 /// the host can move it. On POSIX a boundary is the process group the started
 /// pid leads, and a process belongs when its group is one of [leaders]. On
-/// Windows a boundary is the job the started pid was admitted to, whose live
-/// membership is read through the parent chain, because every process a
-/// member starts is admitted with it.
+/// Windows a boundary is the job the started pid was admitted to, and a
+/// process is listed when its parent chain leads to one of [leaders]. Job
+/// membership is not read, so a child started before its parent joined the
+/// job is listed although the kill does not reach it.
 ///
 /// A descendant that leaves its boundary — a POSIX session of its own, a
 /// Windows process the listing no longer links to a member — is outside this
-/// census by design. It is outside the kill for the same reason, so counting
-/// it would claim a reach the interlock does not have.
+/// census by design. On POSIX it is outside the kill for the same reason, so
+/// counting it would claim a reach the interlock does not have. On Windows
+/// its job may still hold it.
 ///
 /// Returns an empty set when the host cannot be asked.
 Future<Set<int>> pidsInsideBoundaries(Set<int> leaders) async {

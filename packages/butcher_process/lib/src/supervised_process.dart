@@ -108,10 +108,12 @@ Future<void> terminateAllSupervisedProcesses() async {
 /// The live pids inside the kill boundaries this run started, whether the
 /// process each boundary was started for is still supervised or not.
 ///
-/// The hermetic answer to "did this run leak": it is read over the same
-/// boundaries the interlocks kill by, so nothing else on the host can move it,
-/// and it lists nothing it cannot attribute. A descendant that left its
-/// boundary is outside this census by design, exactly as it is outside the
-/// kill — see [pidsInsideBoundaries].
+/// The hermetic answer to "did this run leak": it is scoped to the boundaries
+/// this run started, so nothing else on the host can move it, and it lists
+/// nothing it cannot attribute. On POSIX a descendant that left its boundary
+/// is outside this census by design, exactly as it is outside the kill. On
+/// Windows the listing follows parent pids, so a child started
+/// before its parent joined the job is listed although it survives the kill
+/// — see [pidsInsideBoundaries].
 Future<Set<int>> liveDescendants() =>
     pidsInsideBoundaries(SupervisedProcess._boundaries);
