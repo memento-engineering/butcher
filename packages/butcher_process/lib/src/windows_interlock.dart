@@ -3,21 +3,31 @@ import 'dart:io';
 
 import 'process_interlock.dart';
 
-/// [ProcessInterlock] over a Windows job object, so the whole tree dies in one
-/// call instead of being hunted for.
+/// [ProcessInterlock] over Windows job objects, one for each started process,
+/// so a whole tree dies in one call instead of being hunted for, and no other
+/// process of the interlock dies with it.
 ///
 /// Nothing is listed and nothing races: a process admitted to a job carries
 /// its membership to every process it starts, and `TerminateJobObject` kills
 /// them together.
 final class WindowsInterlock implements ProcessInterlock {
-  /// Creates the job every process started here is admitted to.
-  WindowsInterlock() : _job = _createJobObject?.call(nullptr, nullptr) ?? 0;
+  /// Creates an interlock that reports a process it had to kill outside a job
+  /// through [diagnostics], and each job handle it closed through
+  /// [onJobClosed].
+  WindowsInterlock({
+    void Function(String message)? diagnostics,
+    this._onJobClosed,
+  }) : _diagnostics = diagnostics ?? _writeToStderr;
 
-  /// Handle of the job every admitted process belongs to, or `0` when the
-  /// platform has no job objects and on the rare failure to create one.
-  final int _job;
+  final void Function(String message) _diagnostics;
 
-  bool _disposed = false;
+  final void Function(int job)? _onJobClosed;
+
+  /// The open job handle of every admitted process. An entry outlives its
+  /// process, because what the process started may still run in the job.
+  final Map<Process, int> _jobs = {};
+
+  static void _writeToStderr(String message) => stderr.writeln(message);
 
   /// Rights needed to put a process into a job and to kill it there.
   static const _processSetQuota = 0x0100;
@@ -60,45 +70,80 @@ final class WindowsInterlock implements ProcessInterlock {
     List<String> arguments, {
     String? workingDirectory,
   }) async {
-    final process = await Process.start(
-      executable,
-      arguments,
-      workingDirectory: workingDirectory,
-    );
+    final job = createJob();
+    final Process process;
+    try {
+      process = await Process.start(
+        executable,
+        arguments,
+        workingDirectory: workingDirectory,
+      );
+    } catch (_) {
+      _closeJob(job);
+      rethrow;
+    }
     // Admitted before the caller can drain a stream, and so before the
     // process can start anything of its own: what it spawns afterwards joins
     // the job and dies with it.
-    admit(process.pid);
+    if (admit(process.pid, job)) {
+      _jobs[process] = job;
+    } else {
+      _closeJob(job);
+    }
     return process;
   }
 
-  /// Puts the process [pid] into the job. Everything it starts afterwards
-  /// joins with it; anything it started before does not, so admit a process as
-  /// soon as it exists.
-  bool admit(int pid) {
-    if (_job == 0) return false;
+  /// Creates a job and returns its handle, or `0` when the platform has no job
+  /// objects and on the rare failure to create one.
+  int createJob() => _createJobObject?.call(nullptr, nullptr) ?? 0;
+
+  /// Puts the process [pid] into [job]. Everything it starts afterwards joins
+  /// with it; anything it started before does not, so admit a process as soon
+  /// as it exists.
+  bool admit(int pid, int job) {
+    if (job == 0) return false;
     final process = _openProcess!(_processSetQuota | _processTerminate, 0, pid);
     if (process == 0) return false;
-    final assigned = _assignProcessToJobObject!(_job, process);
+    final assigned = _assignProcessToJobObject!(job, process);
     _closeHandle!(process);
     return assigned != 0;
   }
 
+  /// Kills the job of [process], or [process] alone when the interlock holds
+  /// no job for it, then awaits its exit code and closes the job.
   @override
   Future<void> terminate(Process process) async {
-    if (_job == 0) {
-      process.kill(ProcessSignal.sigkill);
-    } else {
-      _terminateJobObject!(_job, 1);
+    final job = _jobs[process];
+    if (job != null) {
+      _terminateJobObject!(job, 1);
+    } else if (process.kill(ProcessSignal.sigkill)) {
+      _diagnostics(
+        'butcher_process: process ${process.pid} was not in the job object; '
+        'it was killed alone and its descendants may survive.',
+      );
     }
     await process.exitCode;
+    _release(process);
   }
 
-  /// Releases the job handle; processes still in it keep running.
+  /// Closes every job handle still held; processes in those jobs keep running.
   @override
   void dispose() {
-    if (_disposed) return;
-    _disposed = true;
-    if (_job != 0) _closeHandle!(_job);
+    for (final process in _jobs.keys.toList()) {
+      _release(process);
+    }
+  }
+
+  /// Forgets the job of [process] and closes it, if it is still held. An
+  /// overlapping caller finds nothing left to close.
+  void _release(Process process) {
+    final job = _jobs.remove(process);
+    if (job != null) _closeJob(job);
+  }
+
+  void _closeJob(int job) {
+    if (job == 0) return;
+    _closeHandle!(job);
+    _onJobClosed?.call(job);
   }
 }

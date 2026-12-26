@@ -56,5 +56,6 @@ flowchart TD
 | [flutter-test-runner](../2026-10-20-flutter-test-runner.md) | Flutter test runner | accepted |
 | [test-entries](../2026-10-20-test-entries.md) | Test entries | accepted |
 | [non-member-packages](../2026-10-20-non-member-packages.md) | Non-member packages under package scope | accepted |
+| [derived-memory-cap](../2026-12-23-derived-memory-cap.md) | Derived memory cap | accepted |
 
 Feature staging: [../../roadmap/index.md](../../roadmap/index.md).

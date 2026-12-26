@@ -59,6 +59,43 @@ Future<Set<int>> pidsInsideBoundaries(Set<int> leaders) async {
   }
 }
 
+/// The summed resident memory, in kilobytes, of each process group led by one
+/// of [leaders], from one listing by [executable].
+///
+/// A leader whose group has no live process has no entry. Pages shared
+/// between processes count once per process, so a sum can exceed what the
+/// group really occupies. A process in a group of its own is outside the
+/// reading, as it is outside the kill.
+///
+/// Returns `null`, never zero or a partial sum, when the host cannot be
+/// asked: on Windows, or when the listing does not start, fails or holds a
+/// line that is not two integers.
+Future<Map<int, int>?> groupMemory(
+  Set<int> leaders, {
+  String executable = 'ps',
+}) async {
+  if (Platform.isWindows) return null;
+  final ProcessResult listed;
+  try {
+    listed = await Process.run(executable, const ['-A', '-o', 'pgid=,rss=']);
+  } on ProcessException {
+    return null;
+  }
+  if (listed.exitCode != 0) return null;
+  final listing = '${listed.stdout}';
+  final rows = _rows(listing).toList();
+  final lines = const LineSplitter()
+      .convert(listing)
+      .where((line) => line.trim().isNotEmpty);
+  if (rows.isEmpty || rows.length != lines.length) return null;
+  final memory = <int, int>{};
+  for (final (group, kilobytes) in rows) {
+    if (!leaders.contains(group)) continue;
+    memory.update(group, (sum) => sum + kilobytes, ifAbsent: () => kilobytes);
+  }
+  return memory;
+}
+
 /// Every live pid whose process group is one of [leaders].
 Future<Set<int>> _groupMembers(Set<int> leaders) async {
   final listed = await Process.run('ps', const ['-A', '-o', 'pid=,pgid=']);

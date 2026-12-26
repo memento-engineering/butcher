@@ -3,16 +3,20 @@ import 'test_events.dart';
 /// Observable outcome of one test-suite process.
 ///
 /// Equality is over the observable outcome alone — [exitCode], [timedOut],
-/// [output], [errorOutput] and [duration] — and deliberately excludes
-/// [events]: the events are a parsed view of [output] held in a mechanism
-/// class with mutable accumulating state and no equality of its own, so two
-/// runs that observed the same process are the same run whether or not a
-/// runner handed the parse along.
+/// [memoryLimitHit], [output], [errorOutput] and [duration] — and
+/// deliberately excludes two fields. [events] is a parsed view of [output]
+/// held in a mechanism class with mutable accumulating state and no equality
+/// of its own, so two runs that observed the same process are the same run
+/// whether or not a runner handed the parse along. [peakMemoryKb] is a
+/// sampled reading that depends on when a sample fell and on whether anyone
+/// asked for one.
 final class TestRun {
   /// Creates a record of a finished (or killed) test process.
   const TestRun({
     required this.exitCode,
     required this.timedOut,
+    this.memoryLimitHit = false,
+    this.peakMemoryKb,
     required this.output,
     this.errorOutput = '',
     this.events,
@@ -24,6 +28,14 @@ final class TestRun {
 
   /// Whether the process exceeded its deadline and was killed.
   final bool timedOut;
+
+  /// Whether the process tree was killed for passing its memory limit; never
+  /// set together with [timedOut].
+  final bool memoryLimitHit;
+
+  /// Highest sampled resident memory of the process tree, in kilobytes;
+  /// `null` when no reading was taken.
+  final int? peakMemoryKb;
 
   /// Suite stdout: the JSON reporter event stream, capped while it is read
   /// (`CappedOutput`) so a runaway mutant cannot exhaust memory. Once the
@@ -41,25 +53,33 @@ final class TestRun {
   /// Wall-clock duration of the run.
   final Duration duration;
 
-  /// Value equality over the observable outcome; [events] is excluded because
-  /// it is a parsed view of [output], as the class doc explains.
+  /// Value equality over the observable outcome; [events] and [peakMemoryKb]
+  /// are excluded, as the class doc explains.
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is TestRun &&
           exitCode == other.exitCode &&
           timedOut == other.timedOut &&
+          memoryLimitHit == other.memoryLimitHit &&
           output == other.output &&
           errorOutput == other.errorOutput &&
           duration == other.duration;
 
-  /// Hashes the same five observable fields [operator ==] compares.
+  /// Hashes the same observable fields [operator ==] compares.
   @override
-  int get hashCode =>
-      Object.hash(exitCode, timedOut, output, errorOutput, duration);
+  int get hashCode => Object.hash(
+    exitCode,
+    timedOut,
+    memoryLimitHit,
+    output,
+    errorOutput,
+    duration,
+  );
 
-  /// Names the exit code, the timed-out flag and the duration.
+  /// Names the exit code, both stop flags and the duration.
   @override
   String toString() =>
-      'TestRun(exit $exitCode, timedOut: $timedOut, $duration)';
+      'TestRun(exit $exitCode, timedOut: $timedOut, '
+      'memoryLimitHit: $memoryLimitHit, $duration)';
 }

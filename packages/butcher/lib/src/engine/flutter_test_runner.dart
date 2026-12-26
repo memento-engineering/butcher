@@ -30,6 +30,8 @@ final class FlutterTestRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) => runSuite(
     flutter,
     [
@@ -49,5 +51,7 @@ final class FlutterTestRunner implements TestRunner {
     ],
     root: root,
     timeout: timeout,
+    memoryLimitKb: memoryLimitKb,
+    sampleMemory: sampleMemory,
   );
 }

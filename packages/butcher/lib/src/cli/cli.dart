@@ -9,6 +9,7 @@ import '../engine/flutter_sdk.dart';
 import '../engine/engine.dart';
 import '../engine/full_coverage_provider.dart';
 import '../engine/lcov_coverage_provider.dart';
+import '../engine/memory_cap.dart';
 import '../engine/run_aborted.dart';
 import '../log/butcher_logger.dart';
 import '../butcher_paths.dart';
@@ -25,16 +26,20 @@ const defaultReportPath = 'mutation-report.json';
 /// Runs the `butcher` CLI over [arguments]; returns the process exit code.
 ///
 /// Exit codes: 0 success, 1 criticality or honesty gate, 64 usage error,
-/// 70 aborted run (locked workspace, red baseline, failed pub get
-/// or coverage collection).
+/// 70 aborted run (locked workspace, red baseline, baseline over an explicit
+/// memory limit, failed pub get or coverage collection).
 ///
 /// [paths] overrides every filesystem location used by the invocation, and
 /// [signals] the watcher that reaps the run's suites when it is signalled.
+/// [runnerFactory] replaces the suite runner and [onWindows] the host check of
+/// the memory cap; both are test seams.
 Future<int> butcherMain(
   List<String> arguments, {
   StringSink? out,
   ButcherPaths? paths,
   SignalWatcher? signals,
+  RunnerFactory? runnerFactory,
+  bool? onWindows,
 }) async {
   final sink = out ?? stdout;
   final parser = ArgParser()
@@ -96,6 +101,14 @@ Future<int> butcherMain(
           'killed nor survived.',
     )
     ..addOption(
+      'max-memory-mb',
+      help:
+          'Stop a suite whose whole process tree passes this many megabytes, '
+          'or off for no cap. Defaults to 1.5 times the baseline\'s peak, and '
+          'at least 1 GB above it; Windows has no cap. The mutant is a '
+          'memoryError, scored as neither killed nor survived.',
+    )
+    ..addOption(
       'sandbox-scope',
       allowed: ['workspace', 'package'],
       defaultsTo: 'workspace',
@@ -122,6 +135,7 @@ Future<int> butcherMain(
   final double? threshold;
   final int? jobs;
   final int? maxHeapMb;
+  final MemoryCap memoryCap;
   final int? maxTimeouts;
   final File? coverageFile;
   try {
@@ -137,6 +151,10 @@ Future<int> butcherMain(
     threshold = _threshold(options);
     jobs = _positive(options, 'jobs');
     maxHeapMb = _positive(options, 'max-heap-mb');
+    memoryCap = MemoryCap.parse(
+      options.option('max-memory-mb'),
+      onWindows: onWindows,
+    );
     maxTimeouts = _maxTimeouts(options);
     coverageFile = _coverageFile(options);
   } on FormatException catch (error) {
@@ -161,8 +179,8 @@ Future<int> butcherMain(
     flutter = flutterFor(projectRoot);
     if (flutter != null && maxHeapMb != null) {
       throw const FormatException(
-        '--max-heap-mb does not reach flutter test yet; drop it for a '
-        'Flutter package',
+        '--max-heap-mb does not reach flutter test; drop it for a Flutter '
+        'package and bound its memory with --max-memory-mb',
       );
     }
   } on FormatException catch (error) {
@@ -249,6 +267,8 @@ Future<int> butcherMain(
       flutter: flutter,
       tests: tests,
       maxHeapMb: maxHeapMb,
+      memoryCap: memoryCap,
+      runnerFactory: runnerFactory,
       trimWorkspace: options.option('sandbox-scope') == 'package',
       logger: logger,
       onProgress: verbose
@@ -274,6 +294,10 @@ Future<int> butcherMain(
       'baseline: ${result.baseline.inSeconds}s, '
       'deadline: ${result.deadline.inSeconds}s',
     );
+    final memoryCapHits = result.results
+        .where((mutant) => mutant.testRun?.memoryLimitHit ?? false)
+        .length;
+    sink.writeln(result.memoryCap.summary(memoryCapHits));
 
     await ConsoleReportSink(out: sink).write(result.results);
     final reportPath = p.join(projectRoot, options.option('output')!);
@@ -303,6 +327,7 @@ Future<int> butcherMain(
         'CoveredMsi': _rounded(coveredMsi),
         'BaselineMs': result.baseline.inMilliseconds,
         'DeadlineMs': result.deadline.inMilliseconds,
+        ...result.memoryCap.logProperties(memoryCapHits),
         'DurationMs': watch.elapsedMilliseconds,
         'Report': reportPath,
       },

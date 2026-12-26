@@ -95,6 +95,25 @@ void main() {
     interlock.dispose();
   });
 
+  test(
+    'terminate leaves another process of the same interlock running',
+    () async {
+      final interlock = PosixInterlock();
+      addTearDown(interlock.dispose);
+      final first = await interlock.start('/bin/sleep', ['120']);
+      addTearDown(first.kill);
+      final second = await interlock.start('/bin/sleep', ['120']);
+      addTearDown(second.kill);
+
+      await interlock.terminate(first);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      expect(await isRunning(first.pid), isFalse);
+      expect(await isRunning(second.pid), isTrue);
+      await interlock.terminate(second);
+    },
+  );
+
   test('a descendant with its own session escapes the group', () async {
     final directory = Directory.systemTemp.createTempSync('butcher_process');
     addTearDown(() => directory.deleteSync(recursive: true));

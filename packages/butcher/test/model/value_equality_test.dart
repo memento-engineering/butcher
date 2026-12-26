@@ -54,9 +54,15 @@ TestSuite _buildSuite() =>
 Mutant _buildMutant() =>
     Mutant(id: 'lib/a.dart:12:arithmetic', mutation: _buildMutation());
 
-TestRun _buildRun({TestEvents? events}) => TestRun(
+TestRun _buildRun({
+  TestEvents? events,
+  bool memoryLimitHit = false,
+  int? peakMemoryKb,
+}) => TestRun(
   exitCode: 0,
   timedOut: false,
+  memoryLimitHit: memoryLimitHit,
+  peakMemoryKb: peakMemoryKb,
   output: 'suite output',
   errorOutput: 'suite stderr',
   events: events,
@@ -310,6 +316,16 @@ void main() {
       expect(withEvents.hashCode, withOtherEvents.hashCode);
       expect(withEvents, _run);
       expect(withEvents.hashCode, _run.hashCode);
+    });
+
+    test('compares the memory limit flag and ignores the peak', () {
+      final hit = _buildRun(memoryLimitHit: true);
+      final sampled = _buildRun(peakMemoryKb: 1024);
+
+      expect(hit, isNot(_run));
+      expect(hit.hashCode, isNot(_run.hashCode));
+      expect(sampled, _run);
+      expect(sampled.hashCode, _run.hashCode);
     });
 
     test('differs when any single observable field differs', () {
