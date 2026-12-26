@@ -32,8 +32,8 @@ Future<TestRun> runSuite(
   MemorySampler? sampler,
 }) async {
   final watch = Stopwatch()..start();
-  // The suite is a kill boundary from the moment it exists, so what it
-  // spawns afterwards dies with it in one call (ADR 0022).
+  // What the suite spawns inside its kill boundary dies with it in one call
+  // (ADR 0022). On Windows it enters that boundary just after it has started.
   final process = await SupervisedProcess.start(
     executable,
     arguments,

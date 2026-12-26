@@ -38,6 +38,9 @@ if (code == null) print('the tree was killed on its deadline');
   process and says so once, loudly.
 - On Windows a process that could not be put into its job object is
   killed alone. The kill says so, and its descendants may survive.
+- On Windows a process joins its job object just after it starts. A child
+  started before that survives the kill, though `liveDescendants` still lists it
+  while its parent chain leads to the started process.
 
 ## License
 

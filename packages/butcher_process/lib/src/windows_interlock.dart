@@ -7,9 +7,10 @@ import 'process_interlock.dart';
 /// so a whole tree dies in one call instead of being hunted for, and no other
 /// process of the interlock dies with it.
 ///
-/// Nothing is listed and nothing races: a process admitted to a job carries
-/// its membership to every process it starts, and `TerminateJobObject` kills
-/// them together.
+/// Nothing is listed: a process admitted to a job carries its membership to
+/// every process it starts from then on, and `TerminateJobObject` kills them
+/// together. A process is admitted just after it has started, so a child it
+/// starts before that is outside the job and survives the kill.
 final class WindowsInterlock implements ProcessInterlock {
   /// Creates an interlock that reports a process it had to kill outside a job
   /// through [diagnostics], and each job handle it closed through
@@ -82,9 +83,9 @@ final class WindowsInterlock implements ProcessInterlock {
       _closeJob(job);
       rethrow;
     }
-    // Admitted before the caller can drain a stream, and so before the
-    // process can start anything of its own: what it spawns afterwards joins
-    // the job and dies with it.
+    // Admitted as soon as the start returns, but the process already runs by
+    // then: what it spawns from here on joins the job and dies with it, what
+    // it spawned before does not.
     if (admit(process.pid, job)) {
       _jobs[process] = job;
     } else {
