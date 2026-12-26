@@ -8,6 +8,8 @@ export 'src/engine/dart_test_runner.dart';
 export 'src/engine/engine.dart';
 export 'src/engine/full_coverage_provider.dart';
 export 'src/engine/lcov_coverage_provider.dart';
+export 'src/engine/memory_cap.dart';
+export 'src/engine/memory_cap_absence.dart';
 export 'src/engine/run_aborted.dart';
 export 'src/engine/run_events.dart';
 export 'src/engine/run_result.dart';

@@ -8,6 +8,7 @@ import 'package:butcher/butcher.dart';
 import 'package:butcher/src/engine/sandbox.dart';
 import 'package:test/test.dart';
 
+import '../helpers/fixtures.dart';
 import '../helpers/paths.dart';
 
 /// Fixture source yielding more mutants than a single expression does, so a
@@ -55,6 +56,8 @@ final class FakeRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) async {
     timeouts.add(timeout);
     failFasts.add(failFast);
@@ -85,6 +88,8 @@ final class CrashingRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) async {
     if (_calls++ == 0) {
       return TestRun(
@@ -117,6 +122,8 @@ final class SuiteWritingRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) async {
     final baseline = runs.isEmpty;
     runs.add(root);
@@ -144,6 +151,8 @@ final class ObservingRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) async {
     final baseline = _calls++ == 0;
     if (!baseline) observe();
@@ -193,19 +202,6 @@ List<Directory> _sandboxesIn(ButcherPaths paths) {
     for (final dir in entries)
       if (p.basename(dir.path).startsWith(sandboxPrefix)) dir,
   ];
-}
-
-Future<String> miniProject({
-  String calc = 'int add(int a, int b) => a + b;\n',
-}) async {
-  final dir = await Directory.systemTemp.createTemp('butcher_engine_');
-  addTearDown(() => dir.delete(recursive: true));
-  const pubspec = 'name: fixture\nenvironment:\n  sdk: ^3.0.0\n';
-  File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync(pubspec);
-  File(p.join(dir.path, 'lib', 'calc.dart'))
-    ..parent.createSync(recursive: true)
-    ..writeAsStringSync(calc);
-  return dir.path;
 }
 
 void main() {

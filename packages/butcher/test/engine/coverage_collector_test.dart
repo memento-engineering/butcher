@@ -25,6 +25,8 @@ final class _ReportingRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) async {
     for (final entry in reports.entries) {
       File(p.join(coverageDir!, 'test', entry.key))
@@ -55,6 +57,8 @@ final class _LcovRunner implements TestRunner {
     Duration? timeout,
     bool failFast = false,
     String? coverageDir,
+    int? memoryLimitKb,
+    bool sampleMemory = false,
   }) async {
     File(p.join(coverageDir!, 'lcov.info'))
       ..parent.createSync(recursive: true)

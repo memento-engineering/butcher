@@ -1,4 +1,5 @@
 import '../model/mutant_result.dart';
+import 'memory_cap.dart';
 
 /// Everything a finished run produced.
 final class RunResult {
@@ -8,6 +9,7 @@ final class RunResult {
     required this.sources,
     required this.baseline,
     required this.deadline,
+    required this.memoryCap,
   });
 
   /// One classified result per generated mutant.
@@ -21,4 +23,7 @@ final class RunResult {
 
   /// Per-mutant timeout derived from the baseline (ADR 0006).
   final Duration deadline;
+
+  /// The memory cap the mutant runs had, or why they had none.
+  final MemoryCap memoryCap;
 }

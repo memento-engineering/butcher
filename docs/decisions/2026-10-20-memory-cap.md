@@ -14,7 +14,8 @@ register:
   updates:
     - "outcome-taxonomy"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - derived-memory-cap
   bead: "butcher-0l1"
 ---
 # Memory cap
