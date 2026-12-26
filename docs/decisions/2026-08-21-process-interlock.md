@@ -12,7 +12,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - windows-admission-window
   bead: null
   legacy-id: "0022"
 ---

@@ -57,5 +57,6 @@ flowchart TD
 | [test-entries](../2026-10-20-test-entries.md) | Test entries | accepted |
 | [non-member-packages](../2026-10-20-non-member-packages.md) | Non-member packages under package scope | accepted |
 | [derived-memory-cap](../2026-12-23-derived-memory-cap.md) | Derived memory cap | accepted |
+| [windows-admission-window](../2026-12-26-windows-admission-window.md) | Windows admission window | accepted |
 
 Feature staging: [../../roadmap/index.md](../../roadmap/index.md).
